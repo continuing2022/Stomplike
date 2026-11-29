@@ -79,7 +79,17 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 .title-view .primary .choice-title { font-size: 17px; }
 .title-view .secondary .choice-title { font-size: 13px; }
 .enter-key { background: #d8a267; border-color: #754b4c4f; color: #292139; font-size: 11px; }
-.character-view .card-icon { width: 55px; height: 55px; }
+.character-view .panel { grid-template-rows: auto minmax(0,1fr) auto; gap: 10px; overflow: hidden; }
+.character-view .panel-header h1 { font-size: clamp(21px, 3.4vw, 34px); }
+.character-view .panel-intro { margin-top: 4px; }
+.character-view .cards { grid-template-columns: repeat(3, minmax(0,1fr)); grid-auto-rows: max-content; align-content: start; overflow: auto; padding: 3px 5px 5px 3px; }
+.character-view .card { display: grid; min-height: 0; grid-template-columns: 38px minmax(0,1fr); grid-template-areas: 'portrait role' 'portrait name' 'detail detail'; column-gap: 7px; row-gap: 3px; }
+.character-view .card-icon { grid-area: portrait; width: 38px; height: 38px; align-self: center; }
+.character-view .card-label { grid-area: role; align-self: end; }
+.character-view .choice-title { grid-area: name; }
+.character-view .choice-detail { grid-area: detail; }
+.character-view .card[aria-pressed="true"] { border-color: var(--card-accent); }
+.character-view .card[aria-pressed="true"] .card-label::after { content: ' · 已选'; }
 .talent-view .cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .talent-view .card { min-height: 77px; }
 .reward-view .panel { border-color: #b69285; }
@@ -112,6 +122,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 .buff-pill { padding: 3px 7px; min-height: 25px; display: flex; align-items: center; background: #151932e6; font-size: .78em; line-height: 1.1; }
 .rapid-pill { color: #ffe66d; border: 1px solid #ffe66d; }
 .star-pill { color: #72efdd; border: 1px solid #72efdd; }
+.guard-pill { color: #ffce89; border: 1px solid #ffce89; white-space: nowrap; }
 .trial-pill { color: #ffd580; border: 1px solid #ffd58099; }
 .trial-pill.elite { color: #ff9fa6; border-color: #ff9fa6aa; }
 .trial-pill.done { color: #72efdd; border-color: #72efdd; }
@@ -136,9 +147,20 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   .arsenal-key { width: 12px; height: 12px; }
   .stats-grid { gap: 3px; }
   .stats-grid span { font-size: 9px; }
-  .character-view .card-icon { width: 29px; height: 29px; }
+  .character-view .panel { gap: 5px; }
+  .character-view .cards { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .character-view .card { grid-template-columns: 26px minmax(0,1fr); column-gap: 4px; }
+  .character-view .card-icon { width: 26px; height: 26px; }
   .talent-view .cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .talent-view .card { min-height: 44px; }
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  .screen:has(.character-view:not([hidden])) { aspect-ratio: auto; }
+  .screen:has(.character-view:not([hidden])) #game { position: absolute; inset: 0; object-fit: cover; }
+  .character-view { position: relative; height: min(600px, 76svh); }
+  .character-view .panel { width: min(480px, 100%); }
+  .character-view .choice-detail { font-size: 12px; }
+  .character-view .actions button { min-height: 36px; }
 }
 .fountain-view .cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .fountain-view .card { min-height: 68px; align-items: center; justify-content: center; }

@@ -4,6 +4,7 @@ import type { InputManager } from '../engine/InputManager';
 import type { PixelRenderer } from '../graphics/PixelRenderer';
 import { HEROES } from '../graphics/SpriteData';
 import { Tile, type Platform, type TileMap } from '../level/TileMap';
+import { GLIDE_DURATION } from '../roguelike/Characters';
 import { FLAME_ORB } from './Projectile';
 import { ARSENAL_DURATION, EMBLEM_META, type ArsenalKind } from './SupplyPod';
 
@@ -53,11 +54,13 @@ export class Player implements Body {
   speedScale = 1;
   jumpScale = 1;
   private coyote = 0;
+  private glideRemaining = GLIDE_DURATION;
+  private gliding = false;
   private floor?: Collider;
   private safeX: number;
   private safeY: number;
 
-  constructor(public x: number, public y: number, readonly skin = 0) {
+  constructor(public x: number, public y: number, readonly skin = 0, private readonly canGlide = false) {
     this.safeX = x;
     this.safeY = y + this.h;
   }
@@ -116,6 +119,8 @@ export class Player implements Body {
         this.vx = this.vy = 0;
         this.pounding = false;
         this.falling = false;
+        this.gliding = false;
+        this.glideRemaining = GLIDE_DURATION;
         this.bonusJump = false;
         this.invulnerable = 1.5;
       }
@@ -172,7 +177,9 @@ export class Player implements Body {
     if (input.held('skill')) events.skill();
     this.previousFeet = this.feet;
     const acceleration = (this.vy < 0 ? 1450 : 2150) * (Math.abs(this.vy) < 65 && !this.grounded ? 0.55 : 1);
-    this.vy = Math.min(860, this.vy + acceleration * dt * gravity);
+    this.gliding = this.canGlide && this.glideRemaining > 0 && !this.grounded && !this.pounding && this.vy >= 0 && input.held('jump');
+    if (this.gliding) this.glideRemaining = Math.max(0, this.glideRemaining - dt);
+    this.vy = Math.min(this.gliding ? 170 : 860, this.vy + acceleration * dt * gravity);
     this.falling = this.vy > 0;
     const wasGrounded = this.grounded;
     const result = move(this, map, dt);
@@ -185,6 +192,10 @@ export class Player implements Body {
     this.floor = result.floor;
     this.grounded = Boolean(this.floor);
     if (result.ceiling instanceof Tile) events.block(result.ceiling);
+    if (this.grounded) {
+      this.gliding = false;
+      this.glideRemaining = GLIDE_DURATION;
+    }
     if (result.floor instanceof Tile && result.floor.kind === 'cloud' && result.floor.collapse === Infinity) result.floor.collapse = 0.6;
     if (result.floor instanceof Tile && result.floor.kind === 'spring') {
       this.vy = -795;
@@ -213,6 +224,7 @@ export class Player implements Body {
     this.falling = false;
     this.pounding = false;
     this.grounded = false;
+    this.gliding = false;
   }
 
   draw(ctx: CanvasRenderingContext2D, renderer: PixelRenderer, time: number) {
@@ -235,6 +247,13 @@ export class Player implements Body {
       this.pounding ? 'fall' : !this.grounded ? this.vy < 0 ? 'jump' : 'fall' :
       Math.abs(this.vx) > 27 ? 'run' + Math.floor(time * (Math.abs(this.vx) / 27 + 4)) % 3 : 'idle';
     const size = this.powered ? 48 : 40;
+    if (this.gliding) {
+      ctx.fillStyle = '#a6f3be';
+      for (let i = 0; i < 3; i++) {
+        const drift = (Math.floor(time * 42) + i * 9) % 28;
+        ctx.fillRect(Math.round(this.center - this.face * (14 + drift)), Math.round(this.y + 12 + i * 5), 9 - i * 2, 2);
+      }
+    }
     if (this.powered || this.star > 0 || this.arsenal) {
       ctx.shadowColor = this.star > 0 ? '#fff08e' : this.arsenal ? EMBLEM_META[this.arsenal].color : '#ff9f8a';
       ctx.shadowBlur = this.star > 0 ? 16 : 9;

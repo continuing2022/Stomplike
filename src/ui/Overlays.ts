@@ -1,4 +1,4 @@
-import { CHARACTERS } from '../roguelike/Characters';
+import { CHARACTERS, type Character } from '../roguelike/Characters';
 import { TALENTS, type MetaProgression, type Talent } from '../roguelike/MetaProgression';
 import type { RunSummary } from '../roguelike/RunManager';
 import { COINS, HEROES } from '../graphics/SpriteData';
@@ -13,6 +13,7 @@ export interface Choice {
   label?: string;
   accent?: string;
   icon?: Sprite;
+  pressed?: boolean;
   disabled?: boolean;
   select: () => void;
 }
@@ -25,6 +26,7 @@ interface Menu {
   choices?: Choice[];
   actions?: Choice[];
   style?: string;
+  active?: number;
 }
 
 export class Overlays {
@@ -71,7 +73,7 @@ export class Overlays {
       panel.append(actions);
     }
     this.root.replaceChildren(panel);
-    this.active = 0;
+    this.active = menu.active ?? 0;
     this.mark();
   }
 
@@ -106,6 +108,7 @@ export class Overlays {
     button.type = 'button';
     button.className = card ? 'card' : primary ? 'primary' : 'secondary';
     button.disabled = choice.disabled ?? false;
+    if (choice.pressed !== undefined) button.setAttribute('aria-pressed', String(choice.pressed));
     if (choice.accent) button.style.setProperty('--card-accent', choice.accent);
     if (choice.icon) {
       const canvas = document.createElement('canvas');
@@ -166,11 +169,11 @@ export class Overlays {
 
   starter(run: RunManager, choose: (relic: Relic) => void, back: () => void) {
     this.show({
-      style: 'reward-view', eyebrow: WORLD_NAMES[run.world] + ' / 出发起誓',
+      style: 'reward-view', eyebrow: WORLD_NAMES[run.world] + ' / ' + run.character.name,
       title: '选择起步流派',
       intro: '选定一件初始战技立即解锁主动能力；后续遗物抽取留有流派偏向槽，空投补给也会联动强化。',
       choices: STARTER_RELICS.map(relic => this.relic(relic, run, () => choose(relic))),
-      actions: [{ title: '返回大厅', select: back }],
+      actions: [{ title: '返回选角', select: back }],
     });
   }
 
@@ -309,7 +312,7 @@ export class Overlays {
     if (clock) clock.textContent = seconds + ' 秒 · ' + total + ' 金币';
   }
 
-  title(meta: MetaProgression, start: () => void, characters: () => void, talents: () => void, heat: () => void) {
+  title(meta: MetaProgression, start: () => void, talents: () => void, heat: () => void) {
     const details = document.createElement('div');
     details.className = 'title-details';
     details.append(this.line('span', 'wallet', '✦ ' + meta.stars + ' 星币'));
@@ -319,23 +322,29 @@ export class Overlays {
     this.show({
       style: 'title-view', title: '跃迁王国\n星辉闯关',
       intro: '跃过三座失落领地，夺回星辉核心。', details,
-      actions: [{ title: '开始闯关', select: start }, { title: '角色选择', select: characters }, { title: '星辉天赋', select: talents },
+      actions: [{ title: '开始闯关', select: start }, { title: '星辉天赋', select: talents },
         ...(meta.wins ? [{ title: '星辉热度', select: heat }] : [])],
     });
     const startButton = this.root.querySelector('.primary');
     if (startButton) startButton.append(this.line('kbd', 'enter-key', 'Enter'));
   }
 
-  characters(meta: MetaProgression, select: (index: number) => void, back: () => void) {
+  characters(meta: MetaProgression, select: (character: Character) => void, next: () => void, back: () => void) {
+    let selected = CHARACTERS.indexOf(meta.selected);
     this.show({
-      style: 'character-view', eyebrow: '✦ ' + meta.stars + ' 星币', title: '选择旅人',
+      style: 'character-view', title: '选择旅人', intro: '全部旅人可直接选择。', active: selected,
       choices: CHARACTERS.map((char, i) => ({
         title: char.name, detail: char.equipment + '\n' + char.description, icon: HEROES[char.skin].idle,
-        accent: ['#ffb67a', '#9ddbfa', '#e9b0fa'][i],
-        label: meta.selected.id === char.id ? '已选中 · ' + char.role : meta.has(char) ? char.role : '解锁 · ' + char.stars + ' 星币',
-        disabled: !meta.has(char) && meta.stars < char.stars, select: () => select(i),
+        accent: char.accent, label: char.role, pressed: i === selected,
+        select: () => {
+          select(char);
+          this.buttons[selected].setAttribute('aria-pressed', 'false');
+          this.buttons[i].setAttribute('aria-pressed', 'true');
+          selected = this.active = i;
+          this.mark();
+        },
       })),
-      actions: [{ title: '返回大厅', select: back }],
+      actions: [{ title: '选择起步遗物', select: next }, { title: '返回大厅', select: back }],
     });
   }
 

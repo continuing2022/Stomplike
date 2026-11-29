@@ -2,13 +2,13 @@ import './styles.css';
 import { ChiptuneAudio } from './audio/ChiptuneAudio';
 import { GameEngine } from './engine/GameEngine';
 import { InputManager } from './engine/InputManager';
+import { preloadBackgrounds } from './graphics/Background';
 import { PixelRenderer } from './graphics/PixelRenderer';
 import { BRICK, COINS, CRYSTAL, GROUND, HEROES, QUESTION, SOIL, STAR } from './graphics/SpriteData';
 import { drawShop, drawTitle } from './graphics/TitleScene';
 import { ARSENAL_DURATION, POD_PRELOAD_SPRITES } from './entities/SupplyPod';
 import { generateArena, generateLevel, TRIAL_META, WORLD_NAMES } from './level/LevelGenerator';
 import { Stage } from './level/Stage';
-import { CHARACTERS } from './roguelike/Characters';
 import { MetaProgression } from './roguelike/MetaProgression';
 import { MAX_SHIELD, MAX_TEMPER } from './roguelike/Relics';
 import { NORMAL, RunManager, type Node } from './roguelike/RunManager';
@@ -71,6 +71,7 @@ class Game {
     if (event.code === 'Escape' && !event.repeat && ['starter', 'characters', 'talents', 'heat', 'confirm'].includes(this.screen)) {
       event.preventDefault();
       if (this.screen === 'confirm') this.talents();
+      else if (this.screen === 'starter') this.characters();
       else this.title();
       return;
     }
@@ -140,7 +141,7 @@ class Game {
     this.audio.pause(document.hidden);
     this.audio.setTrack('lobby');
     this.input.clear();
-    this.menus.title(this.meta, () => this.start(), () => this.characters(), () => this.talents(), () => this.heat());
+    this.menus.title(this.meta, () => this.characters(), () => this.talents(), () => this.heat());
   }
 
   private start() {
@@ -150,15 +151,17 @@ class Game {
     this.menus.starter(this.run, relic => {
       this.run.add(relic);
       this.play(NORMAL);
-    }, () => this.title());
+    }, () => this.characters());
   }
 
   private characters() {
     this.screen = 'characters';
-    this.menus.characters(this.meta, index => {
-      if (this.meta.choose(CHARACTERS[index])) this.audio.play('uiSelect');
-      this.characters();
-    }, () => this.title());
+    this.audio.setTrack('lobby');
+    preloadBackgrounds(0);
+    this.menus.characters(this.meta, character => {
+      this.meta.choose(character);
+      this.audio.play('uiSelect');
+    }, () => this.start(), () => this.title());
   }
 
   private talents() {
@@ -173,7 +176,7 @@ class Game {
     this.screen = 'confirm';
     this.menus.show({
       title: '重置星辉存档',
-      intro: '角色、星币、天赋与通关记录将恢复初始状态。',
+      intro: '已选旅人、星币、天赋与通关记录将恢复初始状态。',
       actions: [
         { title: '取消', select: () => this.talents() },
         { title: '确认重置', select: () => {
@@ -197,6 +200,7 @@ class Game {
     const level = run.current.kind === 'boss'
       ? generateArena(seed, run.world)
       : generateLevel(seed, run.world, run.depth + 1, run.current.modifier, run.current.trial);
+    preloadBackgrounds(run.world);
     return new Stage(level, this.input, { audio: this.audio, freeze: seconds => this.engine.freeze(seconds) }, run);
   }
 
@@ -443,7 +447,7 @@ class Game {
     if (won) this.audio.play('victory');
     const stats = this.run.summarize(won);
     this.meta.record(stats, this.run.heat);
-    this.menus.settle(stats, this.meta.saving, () => this.title(), () => this.start());
+    this.menus.settle(stats, this.meta.saving, () => this.title(), () => this.characters());
   }
 
   private update(dt: number) {
@@ -504,6 +508,7 @@ class Game {
       arsenalMax: inStage ? p.arsenalMax : ARSENAL_DURATION,
       rapidTime: inStage ? p.rapidTime : 0,
       starTime: inStage ? p.star : 0,
+      guardStatus: inStage ? stage.guardStatus : undefined,
     });
   }
 }

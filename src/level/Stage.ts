@@ -12,6 +12,7 @@ import { drawBackground } from '../graphics/Background';
 import { ParticleSystem } from '../graphics/ParticleSystem';
 import type { PixelRenderer } from '../graphics/PixelRenderer';
 import { CASTLE, COINS, CRYSTAL, FLAG, STAR } from '../graphics/SpriteData';
+import { GUARD_COOLDOWN } from '../roguelike/Characters';
 import { countTags, MAX_SHIELD, pickPreferredTag, TEMPER_BONUS, type Effect } from '../roguelike/Relics';
 import type { RunManager } from '../roguelike/RunManager';
 import { TRIAL_META, type Level, type Modifier, type TrialKind } from './LevelGenerator';
@@ -40,12 +41,15 @@ export class Stage {
   private readonly effects = new Set<Effect>();
   private readonly tags;
   private readonly random: () => number;
+  private readonly alternateBackground: boolean;
   private charges = 0;
   private siphons = 0;
   private talismans = 0;
   private coinChain = 0;
   private lastCoin = -Infinity;
   private skillDelay = 0;
+  private guardWindow = 0;
+  private guardCooldown = 0;
   private brickDelay = 0;
   private heavyBoost = 0;
   private shotToggle = 0;
@@ -82,12 +86,13 @@ export class Stage {
     for (const relic of run.relics) relic.hook(this.effects);
     this.map = level.map;
     this.world = level.world;
+    this.alternateBackground = level.arena || run.current.kind === 'elite' || run.depth % 2 === 1;
     this.modifier = level.modifier;
     this.trial = level.trial;
     this.trialTarget = TRIAL_META[level.trial].target;
     this.podMilestones = level.arena ? [] : run.current.kind === 'elite' ? [0.14, 0.39, 0.64, 0.84] : [0.16, 0.48, 0.76];
     const character = run.character;
-    this.player = new Player(84, 13 * TILE - 30, character.skin);
+    this.player = new Player(84, 13 * TILE - 30, character.skin, character.trait === 'glide');
     this.player.doubleJump = character.doubleJump;
     this.player.speedScale = character.speed;
     this.player.jumpScale = character.jump;
@@ -382,9 +387,10 @@ export class Stage {
   }
 
   private fire(type: 'fire' | 'ice', x: number, y: number, face: number, vy = -95, power = 1) {
-    const bounces = this.tags.projectile >= 4 ? 2 : 0;
+    const bounces = (this.tags.projectile >= 4 ? 2 : 0) + Number(type === 'ice' && this.run.character.trait === 'frost');
     const shot = new Projectile(type, x, y, face * 420, vy, power, false, bounces);
-    shot.onWall = body => this.particles.burst(body.x, body.y, 5, ['#ffd684', '#ff8f69']);
+    const sparks = type === 'ice' ? ['#b9ecfa', '#ffffff'] : ['#ffd684', '#ff8f69'];
+    shot.onWall = body => this.particles.burst(body.x, body.y, 5, sparks);
     this.projectiles.push(shot);
   }
 
@@ -407,7 +413,9 @@ export class Stage {
     }
     if (this.skillDelay > 0) return;
     const arsenal = p.arsenalTime > 0 ? p.arsenal : undefined;
-    const canShootBase = this.has('fire') || this.has('ice') || this.tags.projectile >= 2;
+    const frost = this.run.character.trait === 'frost';
+    const canShootIce = this.has('ice') || frost;
+    const canShootBase = this.has('fire') || canShootIce || this.tags.projectile >= 2;
     const rapidFallback = !arsenal && !canShootBase && p.rapidTime > 0;
     if (!arsenal && !canShootBase && !rapidFallback) return;
 
@@ -493,11 +501,15 @@ export class Stage {
       this.feedback.audio.play('fireball');
       baseDelay = 0.36;
     } else {
-      const both = this.has('fire') && this.has('ice');
-      const primary: 'fire' | 'ice' = both ? (twin ? 'fire' : (this.shotToggle++ % 2 ? 'ice' : 'fire')) : (this.has('ice') ? 'ice' : 'fire');
+      const both = this.has('fire') && canShootIce;
+      const primary = both ? (twin || this.shotToggle++ % 2 === 0 ? 'fire' : 'ice') : (canShootIce ? 'ice' : 'fire');
       const power = this.damage(1.25 * rapidMul, true, 'projectile');
-      this.fire(primary, muzzleX, muzzleY, p.face, -108, power);
-      if (twin) this.fire(both ? 'ice' : primary, muzzleX, muzzleY - 7, p.face, -235, power);
+      const icePower = this.has('ice') ? power : power * 0.72;
+      this.fire(primary, muzzleX, muzzleY, p.face, -108, primary === 'ice' ? icePower : power);
+      if (twin) {
+        const secondary = both ? 'ice' : primary;
+        this.fire(secondary, muzzleX, muzzleY - 7, p.face, -235, secondary === 'ice' ? icePower : power);
+      }
       this.feedback.audio.play('fireball');
       baseDelay = 0.45;
     }
@@ -572,6 +584,15 @@ export class Stage {
   protected hurt(direction: number, fall = false) {
     const p = this.player;
     if (!fall && (p.invulnerable > 0 || p.star > 0)) return;
+    if (!fall && p.grounded && this.guardWindow > 0) {
+      this.guardWindow = 0;
+      p.invulnerable = 0.55;
+      for (const enemy of this.nearby(p.center, p.y, 72)) enemy.stunned = Math.max(enemy.stunned, 0.65);
+      this.particles.burst(p.center, p.y + 12, 18, [this.run.character.accent, '#fff4d4'], 120, 32, true);
+      this.particles.text(p.center, p.y - 12, '格挡！', this.run.character.accent);
+      this.feedback.audio.play('blockBump');
+      return;
+    }
     if (fall && this.run.parachutes > 0) {
       this.run.parachutes--;
       this.particles.text(p.center, p.y - 45, 'SAFE!', '#a4f3dd');
@@ -608,6 +629,13 @@ export class Stage {
 
   get result(): StageResult {
     return { grade: this.grade, coins: this.coins, kills: this.kills, bestCombo: this.bestCombo, trialDone: this.trialDone };
+  }
+
+  get guardStatus() {
+    if (this.run.character.trait !== 'guard') return undefined;
+    if (this.guardWindow > 0) return '格挡中';
+    if (this.guardCooldown > 0) return `格挡 ${(Math.ceil(this.guardCooldown * 10) / 10).toFixed(1)}s`;
+    return '格挡就绪';
   }
 
   private defeat(enemy: Enemy, shellCombo = 0) {
@@ -1023,6 +1051,16 @@ export class Stage {
     this.map.tick(dt, this.time);
     if (this.flagTime > 0) { this.flagTick(dt); this.camera.tick(dt); return; }
     this.player.tick(dt, this.input, this.map, this.playerEvents, this.modifier === 'low-gravity' ? 0.72 : 1, this.modifier === 'ice' ? 0.46 : 1, this.world === 2 ? HEIGHT - 17 : undefined);
+    if (this.run.character.trait === 'guard') {
+      const p = this.player;
+      this.guardWindow = p.grounded ? Math.max(0, this.guardWindow - dt) : 0;
+      this.guardCooldown = Math.max(0, this.guardCooldown - dt);
+      if (p.grounded && p.crouch && !p.recover && p.hurtTime <= 0 && this.guardCooldown <= 0 && this.input.pressed('down')) {
+        this.guardWindow = 0.28;
+        this.guardCooldown = GUARD_COOLDOWN;
+        this.particles.burst(p.center + p.face * 13, p.y + 15, 8, [this.run.character.accent], 50, 20);
+      }
+    }
     this.skillDelay = Math.max(0, this.skillDelay - dt);
     if (this.has('perpetual') && this.time >= this.nextShell) {
       this.nextShell += 6;
@@ -1091,7 +1129,9 @@ export class Stage {
   }
 
   draw(ctx: CanvasRenderingContext2D, renderer: PixelRenderer) {
-    drawBackground(ctx, renderer, this.world, this.camera.x, this.time);
+    const scroll = this.map.width - WIDTH;
+    const progress = scroll > 0 ? clamp(this.camera.x / scroll, 0, 1) : 0.5;
+    drawBackground(ctx, renderer, this.world, this.camera.x, this.time, this.alternateBackground, progress);
     ctx.save();
     ctx.translate(-Math.round(this.camera.x) + this.camera.dx, this.camera.dy);
     if (this.world === 2) {

@@ -15,11 +15,11 @@ export type Talent = keyof typeof TALENTS;
 const talentKeys = Object.keys(TALENTS) as Talent[];
 interface Save {
   stars: number; wins: number; bestHeat: number; heat: number; selected: CharacterId;
-  characters: CharacterId[]; talents: Record<Talent, number>; muted: boolean;
+  talents: Record<Talent, number>; muted: boolean;
 }
 const fresh = (): Save => ({
   stars: 0, wins: 0, bestHeat: 0, heat: 0, selected: 'leo',
-  characters: ['leo'], talents: { life: 0, caravan: 0, luck: 0, parachute: 0, reroll: 0 }, muted: false,
+  talents: { life: 0, caravan: 0, luck: 0, parachute: 0, reroll: 0 }, muted: false,
 });
 const safeInt = (n: unknown, max = Number.MAX_SAFE_INTEGER) =>
   typeof n === 'number' && Number.isFinite(n) ? clamp(Math.floor(n), 0, max) : 0;
@@ -34,10 +34,8 @@ function parse(raw: string | null): Save {
   save.bestHeat = safeInt(data.bestHeat, 5);
   save.heat = save.wins ? safeInt(data.heat, 5) : 0;
   save.muted = data.muted === true;
-  if (Array.isArray(data.characters)) {
-    for (const char of CHARACTERS) if (char.id !== 'leo' && data.characters.includes(char.id)) save.characters.push(char.id);
-  }
-  if (data.selected && save.characters.includes(data.selected)) save.selected = data.selected;
+  const character = CHARACTERS.find(char => char.id === data.selected);
+  if (character) save.selected = character.id;
   for (const key of talentKeys) save.talents[key] = safeInt(data.talents?.[key], TALENTS[key].cost.length);
   return save;
 }
@@ -58,8 +56,6 @@ export class MetaProgression {
   get selected() { return CHARACTERS.find(char => char.id === this.data.selected) ?? CHARACTERS[0]; }
   get muted() { return this.data.muted; }
   get talents() { return this.data.talents; }
-  has(character: Character) { return this.data.characters.includes(character.id); }
-
   private save() {
     try { this.storage().setItem(SAVE_KEY, JSON.stringify(this.data)); this.saving = true; }
     catch { this.saving = false; }
@@ -74,14 +70,9 @@ export class MetaProgression {
   }
 
   choose(character: Character) {
-    if (!this.has(character)) {
-      if (this.stars < character.stars) return false;
-      this.data.stars -= character.stars;
-      this.data.characters.push(character.id);
-    }
+    if (this.data.selected === character.id) return;
     this.data.selected = character.id;
     this.save();
-    return true;
   }
 
   upgrade(talent: Talent) {

@@ -1,7 +1,37 @@
 import { HEIGHT, WIDTH } from '../engine/GameEngine';
 import { rng } from '../engine/Physics';
+import mossValley from '../assets/backgrounds/moss-valley.jpg';
+import sporeGrove from '../assets/backgrounds/spore-grove.jpg';
+import crystalWorks from '../assets/backgrounds/crystal-works.jpg';
+import amethystVault from '../assets/backgrounds/amethyst-vault.jpg';
+import skyBastion from '../assets/backgrounds/sky-bastion.jpg';
+import starTempest from '../assets/backgrounds/star-tempest.jpg';
 import { PixelRenderer, type Sprite } from './PixelRenderer';
 import { pixels, STAR } from './SpriteData';
+
+const artwork = [
+  [mossValley, sporeGrove],
+  [crystalWorks, amethystVault],
+  [skyBastion, starTempest],
+];
+const images = new Map<string, HTMLImageElement>();
+
+function backgroundImage(world: number, alternate: boolean) {
+  const src = artwork[world][Number(alternate)];
+  let image = images.get(src);
+  if (!image) {
+    image = new Image();
+    image.decoding = 'async';
+    image.src = src;
+    images.set(src, image);
+  }
+  return image;
+}
+
+export function preloadBackgrounds(world: number) {
+  backgroundImage(world, false);
+  backgroundImage(world, true);
+}
 
 const clouds = [
   pixels('.................. .....wwww......... ...wwwwwwww....... ..wwwwwwwwww..ww.. .wwwwwwwwwwwwwww.. wwwwwwwwwwwwwwwwww .wwwwwwsswwwwwwww. ...sssssssssssss..', { w: '#e8fff2', s: '#b5e2e1' }),
@@ -51,7 +81,19 @@ const skyColors = [
 const random = rng(87011);
 const stars = Array.from({ length: 64 }, () => [random() * WIDTH, random() * 300, random() * 5 + 2]);
 
-export function drawBackground(ctx: CanvasRenderingContext2D, renderer: PixelRenderer, world: number, camera: number, time: number) {
+export function drawBackground(
+  ctx: CanvasRenderingContext2D, renderer: PixelRenderer, world: number, camera: number, time: number,
+  alternate = false, progress = 0.5,
+) {
+  const image = backgroundImage(world, alternate);
+  if (image.complete && image.naturalWidth > 0) {
+    const scale = Math.max(WIDTH / image.naturalWidth, HEIGHT / image.naturalHeight);
+    const width = Math.ceil(image.naturalWidth * scale);
+    const height = Math.ceil(image.naturalHeight * scale);
+    ctx.drawImage(image, -Math.round((width - WIDTH) * progress), -Math.round((height - HEIGHT) / 2), width, height);
+    return;
+  }
+
   const colors = skyColors[world];
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT * 0.86);
   colors.forEach((color, i) => sky.addColorStop(i / 2, color));

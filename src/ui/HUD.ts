@@ -31,6 +31,7 @@ export interface Status {
   arsenalMax?: number;
   rapidTime?: number;
   starTime?: number;
+  guardStatus?: string;
 }
 
 interface HudDom {
@@ -45,6 +46,7 @@ interface HudDom {
   arsenalFill: HTMLElement;
   rapid: HTMLElement;
   star: HTMLElement;
+  guard: HTMLElement;
   trial: HTMLElement;
   trialSig: string;
   worldText: HTMLElement;
@@ -73,6 +75,7 @@ function mount(root: HTMLElement): HudDom {
     </div>
     <div class="buff-pill rapid-pill" hidden></div>
     <div class="buff-pill star-pill" hidden></div>
+    <div class="buff-pill guard-pill" hidden></div>
     <div class="buff-pill trial-pill" hidden></div>
     <div class="world-indicator"><span></span><div class="progress" hidden><i></i></div></div>
     <div class="fps">60 FPS</div>
@@ -96,6 +99,7 @@ function mount(root: HTMLElement): HudDom {
     arsenalFill: root.querySelector('.arsenal-bar i')!,
     rapid: root.querySelector('.rapid-pill')!,
     star: root.querySelector('.star-pill')!,
+    guard: root.querySelector('.guard-pill')!,
     trial: root.querySelector('.trial-pill')!,
     trialSig: '',
     worldText: root.querySelector('.world-indicator > span')!,
@@ -119,7 +123,7 @@ export function drawHUD(element: HTMLElement, status: Status) {
   const {
     hearts, maxHearts, shield, coins, fps, boss, world, depth, modifier, heat,
     combo, powered, progress, trial, arsenal, arsenalLevel = 1, arsenalTime = 0, arsenalMax = ARSENAL_DURATION,
-    rapidTime = 0, starTime = 0,
+    rapidTime = 0, starTime = 0, guardStatus,
   } = status;
 
   const healthSig = `${hearts}/${maxHearts}/${shield}/${powered ? 1 : 0}`;
@@ -174,6 +178,9 @@ export function drawHUD(element: HTMLElement, status: Status) {
   } else {
     dom.star.hidden = true;
   }
+
+  dom.guard.hidden = !guardStatus;
+  if (guardStatus && dom.guard.textContent !== guardStatus) dom.guard.textContent = guardStatus;
 
   if (trial) {
     dom.trial.hidden = false;

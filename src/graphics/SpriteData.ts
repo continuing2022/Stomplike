@@ -20,13 +20,35 @@ const boots: Readonly<Record<string, readonly string[]>> = {
   hurt: ['.dggd..dggd.....', '.dddd..dddd.....', '................', '................'],
   crouch: ['..dggddgggd.....', '..ddddddddd.....', '................', '................'],
 };
-export const HEROES = [heroPalette, { ...heroPalette, a: '#58b7f4', b: '#a4e5ff', c: '#f4fbff', f: '#c294ff', g: '#714ab1' }, { ...heroPalette, a: '#a46adb', b: '#dfa0f3', c: '#ffe370', f: '#ffd969', g: '#b67949' }]
-  .map((palette, i) => Object.fromEntries(Object.entries(boots).map(([name, feet]) => {
-    const head = [...heroHead];
-    if (i === 1) { head[0] = '...w...dd.......'; head[1] = '..wfwddbbdd.....'; head[2] = '.wfwabccbbad....'; }
-    if (i === 2) { head[0] = '....dddddd......'; head[1] = '....dbbbbd......'; head[2] = '....dccccd......'; head[3] = '..ddddddddddd...'; }
-    return [name, { matrix: [...head, ...heroTorso, ...feet], palette }];
-  })) as Record<string, Sprite>);
+const heroStyles = [
+  { palette: heroPalette, head: heroHead, torso: heroTorso },
+  {
+    palette: { ...heroPalette, a: '#58b7f4', b: '#a4e5ff', c: '#f4fbff', f: '#c294ff', g: '#714ab1' },
+    head: ['...w...dd.......', '..wfwddbbdd.....', '.wfwabccbbad....', ...heroHead.slice(3)], torso: heroTorso,
+  },
+  {
+    palette: { ...heroPalette, a: '#a46adb', b: '#dfa0f3', c: '#ffe370', f: '#ffd969', g: '#b67949' },
+    head: ['....dddddd......', '....dbbbbd......', '....dccccd......', '..ddddddddddd...', ...heroHead.slice(4)], torso: heroTorso,
+  },
+  {
+    palette: { ...heroPalette, a: '#ab6057', b: '#e7a268', c: '#ffde8a', f: '#a49388', g: '#665767' },
+    head: ['....dd..dd......', '...dbbddbbd.....', '...dabcbbad.....', '..ddbcccbadd....', '..dadddddaadd...', '..ddswswsdd.....', '..daddddabd.....', '...dabbbdd......'],
+    torso: ['..dddgffddddd...', '.dgfgffddcbdd...', '.ddgfffdbccbd...', '..ddgggddbdd....'],
+  },
+  {
+    palette: { ...heroPalette, a: '#399a83', b: '#79d99b', c: '#e3ffbd', f: '#88dac9', g: '#337f85' },
+    head: ['.dw...ddd.......', '.dwwddbcbdd.....', '..dwabcccbbd....', '...dabbbbbadd...', '..ddaadddddd....', '..ddsswssdd.....', '...dsssdssdd....', '...dssssssdd....'],
+    torso: ['.ddbdgffdd......', 'dcbabfffgdd.....', 'dabbffcfggsd....', '.ddaaffggdd.....'],
+  },
+  {
+    palette: { ...heroPalette, a: '#6f60ad', b: '#9e8cd6', c: '#daecff', f: '#8eb3ed', g: '#536392' },
+    head: ['.......d........', '......dcd.......', '.....dcbad......', '....dcbbaad.....', '..ddbbbbbbaddd..', '.dddaaaddddddd..', '...dsswssd......', '...dssssdd..w...'],
+    torso: ['...ddgffdd.wcw..', '..dgffcfgdd.w...', '.dgfffffgsddc...', '.ddgggggdd..c...'],
+  },
+];
+export const HEROES = heroStyles.map(({ palette, head, torso }) =>
+  Object.fromEntries(Object.entries(boots).map(([name, feet]) =>
+    [name, { matrix: [...head, ...torso, ...feet], palette }])) as Record<string, Sprite>);
 
 function tile(kind: string, palette: Sprite['palette']): Sprite {
   const matrix = Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => {
