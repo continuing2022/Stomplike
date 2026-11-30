@@ -16,7 +16,7 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .cabinet { width: min(100%, 1100px, calc((100svh - 148px) * 16 / 9)); }
 .mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; letter-spacing: .14em; color: var(--amber); font-size: clamp(13px, 1.6vw, 19px); white-space: nowrap; }
-.brand span { font-size: 24px; line-height: 1; }
+.brand img { flex: none; }
 .brand small { color: #a6abc5; font-weight: 600; font-size: .61em; letter-spacing: .17em; border-left: 1px solid var(--line); padding-left: 10px; }
 .utility { border: 1px solid var(--line); background: #1b1e32; padding: 6px 9px; min-height: 34px; font-size: 12px; }
 .utility:hover, .utility:focus-visible { border-color: var(--mint); }
