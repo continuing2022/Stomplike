@@ -11,6 +11,12 @@ npm run dev
 
 打开 Vite 显示的本地地址。游戏使用 TypeScript 与 Canvas 2D，画面和音频由代码生成，星币和天赋存于当前浏览器的 `localStorage`。
 
+## 在线试玩
+
+正式版本部署在 GitHub Pages：<https://continuing2022.github.io/Stomplike/>
+
+推送到 `main` 会触发 `.github/workflows/deploy.yml`：先做类型检查与关卡校验，再构建 `dist/` 并发布到 Pages。由于站点位于项目子路径下，`vite.config.ts` 使用 `base: './'` 生成相对资源链接。
+
 | 操作 | 按键 |
 | --- | --- |
 | 移动 | `A` / `D` 或左右方向键 |
