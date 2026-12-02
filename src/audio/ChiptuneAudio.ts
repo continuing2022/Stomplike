@@ -1,4 +1,7 @@
-export type Sound = 'jump' | 'stomp' | 'blockBump' | 'blockBreak' | 'coin' | 'powerup' | 'fireball' | 'laser' | 'capsuleBreak' | 'weaponGet' | 'shellKick' | 'hurt' | 'flagpole' | 'victory' | 'uiSelect';
+export type Sound =
+  | 'jump' | 'impact' | 'stomp' | 'kick' | 'uppercut' | 'spike' | 'bumper' | 'ricochet'
+  | 'blockBump' | 'blockBreak' | 'coin' | 'powerup' | 'fireball' | 'laser'
+  | 'capsuleBreak' | 'weaponGet' | 'shellKick' | 'hurt' | 'flagpole' | 'victory' | 'uiSelect';
 export type Track = 'lobby' | 'valley' | 'mine' | 'sky' | 'boss' | 'quiet';
 
 const MELODIES: Record<Exclude<Track, 'quiet'>, number[]> = {
@@ -27,7 +30,7 @@ export class ChiptuneAudio {
       if (!window.AudioContext) return;
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.43;
+      this.master.gain.value = this.muted ? 0 : 0.45;
       this.master.connect(this.ctx.destination);
       this.music = this.ctx.createGain();
       this.music.connect(this.master);
@@ -41,7 +44,7 @@ export class ChiptuneAudio {
 
   toggle() {
     this.muted = !this.muted;
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.43, this.ctx.currentTime, 0.018);
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45, this.ctx.currentTime, 0.018);
   }
 
   setTrack(track: Track) {
@@ -63,9 +66,9 @@ export class ChiptuneAudio {
     const env = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(from, start);
-    if (from !== to) osc.frequency.exponentialRampToValueAtTime(to, start + duration);
+    if (from !== to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + duration);
     env.gain.setValueAtTime(0.001, start);
-    env.gain.exponentialRampToValueAtTime(volume, start + 0.007);
+    env.gain.exponentialRampToValueAtTime(volume, start + 0.005);
     env.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(env).connect(music ? this.music! : this.master);
     osc.start(start);
@@ -111,35 +114,91 @@ export class ChiptuneAudio {
     const now = this.ctx.currentTime;
     const sweep = (type: OscillatorType, from: number, to: number, duration: number, volume = 0.14) =>
       this.tone(type, from, to, now, duration, volume);
-    const melody = (notes: number[], step = 0.075, duration = 0.12) =>
-      notes.forEach((note, i) => this.tone('square', NOTE(note), NOTE(note), now + i * step, duration, 0.095));
+    const melody = (notes: number[], step = 0.075, duration = 0.12, volume = 0.095) =>
+      notes.forEach((note, i) => this.tone('square', NOTE(note), NOTE(note), now + i * step, duration, volume));
+    const scaleNote = [72, 74, 76, 79, 81, 84, 86, 88, 91][Math.min(8, Math.max(0, combo - 1))];
     switch (sound) {
-      case 'jump': sweep('square', 180, 520, 0.115, 0.09); break;
-      case 'stomp':
-        sweep('triangle', 144, 48, 0.11, 0.22);
-        melody([[72, 74, 76, 79, 81, 84][Math.min(5, Math.max(0, combo - 1))]]);
+      case 'jump':
+        sweep('square', 190, 540, 0.105, 0.085);
         break;
-      case 'blockBump': sweep('triangle', 250, 90, 0.1); break;
-      case 'blockBreak': this.noise(now, 0.19, 0.25, 840); break;
-      case 'coin': melody([83, 88], 0.054, 0.095); break;
-      case 'powerup': melody([60, 65, 69, 72, 77, 81], 0.053); break;
-      case 'fireball': sweep('square', 980, 170, 0.087, 0.08); break;
-      case 'laser': sweep('sawtooth', 1420, 360, 0.095, 0.085); break;
+      case 'impact':
+        sweep('sine', 155, 36, 0.18, 0.40);
+        sweep('sawtooth', 120, 42, 0.11, 0.16);
+        this.noise(now, 0.11, 0.26, 950);
+        break;
+      case 'stomp':
+        sweep('sine', 210, 46, 0.12, 0.34);
+        this.noise(now, 0.048, 0.18, 1750);
+        this.tone('square', NOTE(scaleNote), NOTE(scaleNote + 2), now + 0.012, 0.1, 0.105);
+        break;
+      case 'kick':
+      case 'shellKick':
+        sweep('sine', 250, 52, 0.11, 0.34);
+        sweep('square', 740, 165, 0.085, 0.14);
+        this.noise(now, 0.065, 0.22, 1650);
+        break;
+      case 'uppercut':
+        sweep('sine', 210, 62, 0.1, 0.28);
+        sweep('square', 310, 960, 0.11, 0.13);
+        this.noise(now, 0.06, 0.19, 1900);
+        break;
+      case 'spike':
+        sweep('sine', 280, 34, 0.2, 0.42);
+        sweep('sawtooth', 520, 58, 0.14, 0.2);
+        this.noise(now, 0.12, 0.28, 880);
+        break;
+      case 'bumper': {
+        const bell = [76, 79, 83, 86, 88, 91, 95][Math.min(6, Math.max(0, combo - 1))];
+        this.tone('triangle', NOTE(bell), NOTE(bell + 12), now, 0.13, 0.22);
+        this.tone('square', NOTE(bell + 12), NOTE(bell + 12), now + 0.015, 0.09, 0.11);
+        this.noise(now, 0.035, 0.12, 2600);
+        break;
+      }
+      case 'ricochet':
+        sweep('sine', 230, 68, 0.08, 0.26);
+        this.tone('square', NOTE(scaleNote + 4), NOTE(scaleNote + 7), now, 0.085, 0.13);
+        this.noise(now, 0.045, 0.2, 2100);
+        break;
+      case 'blockBump':
+        sweep('triangle', 260, 88, 0.095, 0.2);
+        this.noise(now, 0.03, 0.1, 1500);
+        break;
+      case 'blockBreak':
+        sweep('sine', 165, 44, 0.13, 0.28);
+        this.noise(now, 0.19, 0.27, 820);
+        break;
+      case 'coin':
+        melody([83, 88], 0.052, 0.095);
+        break;
+      case 'powerup':
+        melody([60, 65, 69, 72, 77, 81], 0.052);
+        break;
+      case 'fireball':
+        sweep('square', 980, 170, 0.087, 0.08);
+        break;
+      case 'laser':
+        sweep('sawtooth', 1420, 360, 0.095, 0.085);
+        break;
       case 'capsuleBreak':
-        this.noise(now, 0.12, 0.2, 1250);
-        melody([74, 81, 86], 0.038, 0.08);
+        this.noise(now, 0.12, 0.22, 1250);
+        melody([74, 81, 86], 0.038, 0.085);
         break;
       case 'weaponGet':
         melody([67, 72, 76, 79, 84, 88], 0.046, 0.11);
         break;
-      case 'shellKick':
-        sweep('square', 440, 100, 0.105, 0.10);
-        this.noise(now, 0.07, 0.12, 1450);
+      case 'hurt':
+        sweep('sawtooth', 290, 58, 0.25, 0.15);
+        this.noise(now, 0.11, 0.18, 900);
         break;
-      case 'hurt': sweep('sawtooth', 290, 64, 0.25, 0.12); break;
-      case 'flagpole': melody([72, 76, 79, 86, 84], 0.095, 0.15); break;
-      case 'victory': melody([72, 76, 79, 84, 79, 86, 88, 91], 0.097, 0.18); break;
-      case 'uiSelect': melody([76, 81], 0.043, 0.075); break;
+      case 'flagpole':
+        melody([72, 76, 79, 86, 84], 0.095, 0.15);
+        break;
+      case 'victory':
+        melody([72, 76, 79, 84, 79, 86, 88, 91], 0.097, 0.18);
+        break;
+      case 'uiSelect':
+        melody([76, 81], 0.043, 0.075);
+        break;
     }
   }
 }

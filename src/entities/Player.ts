@@ -8,13 +8,16 @@ import { GLIDE_DURATION } from '../roguelike/Characters';
 import { FLAME_ORB } from './Projectile';
 import { ARSENAL_DURATION, EMBLEM_META, type ArsenalKind } from './SupplyPod';
 
+export type StrikeMode = 'flat' | 'up' | 'spike';
+
 export interface PlayerEvents {
   jump: () => void;
-  land: (pound: boolean) => void;
+  land: (pound: boolean, dive?: boolean) => void;
   skid: () => void;
   block: (tile: Tile) => void;
   fall: () => void;
   skill: () => void;
+  strike?: (mode: StrikeMode) => void;
 }
 
 export class Player implements Body {
@@ -46,8 +49,14 @@ export class Player implements Body {
   arsenalExtended = 0;
   rapidTime = 0;
   orbitAngle = 0;
-  mayPound = false;
+  compression = 0;
+  scaleX = 1;
+  scaleY = 1;
+  strikeTime = 0;
+  strikeMode: StrikeMode = 'flat';
+  comboGrace = 0;
   pounding = false;
+  diving = false;
   doubleJump = false;
   extraJump = false;
   bonusJump = false;
@@ -59,14 +68,36 @@ export class Player implements Body {
   private floor?: Collider;
   private safeX: number;
   private safeY: number;
+  private readonly trail: Array<{ x: number; y: number; face: number; alpha: number }> = [];
 
   constructor(public x: number, public y: number, readonly skin = 0, private readonly canGlide = false) {
     this.safeX = x;
     this.safeY = y + this.h;
   }
 
+  get support() { return this.floor; }
   get center() { return this.x + this.w / 2; }
   get feet() { return this.y + this.h; }
+  get isGliding() { return this.gliding; }
+
+  deform(sx: number, sy: number) {
+    this.scaleX = sx;
+    this.scaleY = sy;
+  }
+
+  lunge(mode: StrikeMode) {
+    this.strikeMode = mode;
+    this.strikeTime = 0.16;
+    if (mode === 'up') {
+      this.deform(0.8, 1.28);
+      if (this.grounded) this.vy = Math.min(this.vy, -150);
+    } else if (mode === 'spike') {
+      this.deform(0.76, 1.32);
+    } else {
+      this.deform(1.3, 0.82);
+      if (this.grounded && Math.abs(this.vx) < 250) this.vx = this.face * Math.max(Math.abs(this.vx), 195);
+    }
+  }
 
   setPower(active: boolean, map: TileMap) {
     if (active && this.h < 38) {
@@ -100,6 +131,20 @@ export class Player implements Body {
   }
 
   tick(dt: number, input: InputManager, map: TileMap, events: PlayerEvents, gravity = 1, friction = 1, abyss = HEIGHT + 54) {
+    this.compression = Math.max(0, this.compression - dt);
+    this.strikeTime = Math.max(0, this.strikeTime - dt);
+    const relax = 1 - Math.exp(-dt * 18);
+    this.scaleX += (1 - this.scaleX) * relax;
+    this.scaleY += (1 - this.scaleY) * relax;
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      this.trail[i].alpha -= dt * 5.5;
+      if (this.trail[i].alpha <= 0) this.trail.splice(i, 1);
+    }
+    if ((this.diving || this.pounding || this.strikeTime > 0.06) && this.trail.length < 6) {
+      this.trail.push({ x: this.center, y: this.feet, face: this.face, alpha: 0.45 });
+    }
+
+    if (this.grounded && (this.comboGrace -= dt) <= 0) this.combo = 0;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.star = Math.max(0, this.star - dt);
     this.hurtTime = Math.max(0, this.hurtTime - dt);
@@ -118,6 +163,7 @@ export class Player implements Body {
         this.y = this.safeY - this.h;
         this.vx = this.vy = 0;
         this.pounding = false;
+        this.diving = false;
         this.falling = false;
         this.gliding = false;
         this.glideRemaining = GLIDE_DURATION;
@@ -146,12 +192,12 @@ export class Player implements Body {
     }
     const dir = Number(input.held('right')) - Number(input.held('left'));
     this.crouch = this.grounded && input.held('down');
-    if (dir) this.face = dir;
+    if (dir && !this.diving) this.face = dir;
     const reversing = this.grounded && dir !== 0 && Math.sign(this.vx) === -dir && Math.abs(this.vx) > 55;
     if (reversing && !this.skidding) events.skid();
     this.skidding = reversing;
-    const speed = (input.held('run') ? 330 : 220) * this.speedScale * (this.speedBoost > 0 ? 1.2 : 1) * (this.coinBoost > 0 ? 1.15 : 1) * (this.rapidTime > 0 ? 1.15 : 1);
-    if (this.hurtTime < 0.15) {
+    const speed = (input.held('run') ? 330 : 220) * this.speedScale * (this.speedBoost > 0 ? 1.2 : 1) * (this.coinBoost > 0 ? 1.15 : 1) * (this.rapidTime > 0 ? 1.18 : 1);
+    if (this.hurtTime < 0.15 && !this.diving) {
       const accel = dir && !this.crouch ? 1600 * (this.grounded ? 1 : 0.75) * (reversing ? 2.2 : 1) : 1400 * (this.grounded ? friction : 0.43);
       this.vx = approach(this.vx, this.crouch ? 0 : dir * speed, accel * dt);
     }
@@ -166,15 +212,52 @@ export class Player implements Body {
       this.coyote = 0;
       this.grounded = false;
       this.pounding = false;
+      this.diving = false;
+      this.deform(0.78, 1.25);
       input.consumeJump();
       events.jump();
     }
     if (input.cutJump && this.vy < 0) this.vy *= 0.45;
-    if (this.mayPound && !this.grounded && input.pressed('down')) {
+
+    // Aerial Dive Spike (diagonal) or Vertical Meteor Pound
+    if (!this.grounded && !this.pounding && input.pressed('down')) {
       this.pounding = true;
-      this.vy = 760;
+      if (dir !== 0) {
+        this.diving = true;
+        this.face = dir;
+        this.vx = dir * 435 * this.speedScale;
+        this.vy = 640;
+      } else {
+        this.diving = false;
+        this.vx *= 0.35;
+        this.vy = 780;
+      }
+      this.deform(0.74, 1.32);
     }
-    if (input.held('skill')) events.skill();
+
+    // Three-way Strike (Kick / Uppercut / Aerial Spike)
+    if (input.bufferedSkill) {
+      const mode: StrikeMode = !this.grounded && input.held('down')
+        ? 'spike'
+        : input.held('up')
+          ? 'up'
+          : 'flat';
+      if (mode === 'spike' && !this.pounding) {
+        this.pounding = true;
+        this.diving = true;
+        this.vx = this.face * 445 * this.speedScale;
+        this.vy = 650;
+      }
+      if (events.strike) {
+        events.strike(mode);
+      } else {
+        input.consumeSkill();
+        events.skill();
+      }
+    } else if (input.held('skill')) {
+      events.skill();
+    }
+
     this.previousFeet = this.feet;
     const acceleration = (this.vy < 0 ? 1450 : 2150) * (Math.abs(this.vy) < 65 && !this.grounded ? 0.55 : 1);
     this.gliding = this.canGlide && this.glideRemaining > 0 && !this.grounded && !this.pounding && this.vy >= 0 && input.held('jump');
@@ -183,6 +266,10 @@ export class Player implements Body {
     this.falling = this.vy > 0;
     const wasGrounded = this.grounded;
     const result = move(this, map, dt);
+    if (this.diving && result.wall) {
+      this.diving = false;
+      this.vx = -this.face * 130;
+    }
     if (!result.ceiling && this.vy < 0) {
       const hidden = map.candidates({ x: this.x, y: this.y, w: this.w, h: 5 })
         .find(tile => tile.kind === 'question' && tile.loot === 'hidden' && this.x + this.w > tile.x && this.x < tile.x + tile.w &&
@@ -196,18 +283,28 @@ export class Player implements Body {
       this.gliding = false;
       this.glideRemaining = GLIDE_DURATION;
     }
-    if (result.floor instanceof Tile && result.floor.kind === 'cloud' && result.floor.collapse === Infinity) result.floor.collapse = 0.6;
-    if (result.floor instanceof Tile && result.floor.kind === 'spring') {
-      this.vy = -795;
+    if (result.floor instanceof Tile && (result.floor.kind === 'spring' || result.floor.kind === 'bumper')) {
+      this.pounding = false;
+      this.diving = false;
+      this.vy = result.floor.kind === 'bumper' ? -720 : -795;
       this.grounded = false;
+      this.deform(0.76, 1.28);
+      result.floor.bump = 0.22;
       events.jump();
     }
+    if (result.floor instanceof Tile && result.floor.kind === 'cloud' && result.floor.collapse === Infinity) result.floor.collapse = 0.6;
     if (this.grounded) {
-      if (!wasGrounded || this.pounding) events.land(this.pounding);
+      const wasPound = this.pounding;
+      const wasDive = this.diving;
+      if (!wasGrounded || wasPound) {
+        this.deform(wasPound ? 1.42 : 1.24, wasPound ? 0.62 : 0.78);
+        events.land(wasPound, wasDive);
+      }
       this.pounding = false;
+      this.diving = false;
       this.extraJump = true;
       this.bonusJump = false;
-      this.combo = 0;
+      if (!wasGrounded) this.comboGrace = 0.72;
       if (map.safe(this.x, this.feet, this.w)) { this.safeX = this.x; this.safeY = this.feet; }
     }
     this.x = clamp(this.x, 0, map.width - this.w);
@@ -220,11 +317,13 @@ export class Player implements Body {
   }
 
   bounce(held: boolean, bonus = 1) {
-    this.vy = (held ? -655 : -382) * bonus;
+    this.vy = (held ? -655 : -398) * bonus;
     this.falling = false;
     this.pounding = false;
+    this.diving = false;
     this.grounded = false;
     this.gliding = false;
+    this.deform(1.34, 0.68);
   }
 
   draw(ctx: CanvasRenderingContext2D, renderer: PixelRenderer, time: number) {
@@ -244,9 +343,19 @@ export class Player implements Body {
     }
     if (this.recover > 0 || (this.invulnerable > 0 && this.hurtTime === 0 && Math.floor(time * 15) % 2)) return;
     const pose = this.hurtTime ? 'hurt' : this.crouch ? 'crouch' : this.skidding ? 'skid' :
+      this.strikeTime > 0 ? 'run2' :
       this.pounding ? 'fall' : !this.grounded ? this.vy < 0 ? 'jump' : 'fall' :
       Math.abs(this.vx) > 27 ? 'run' + Math.floor(time * (Math.abs(this.vx) / 27 + 4)) % 3 : 'idle';
     const size = this.powered ? 48 : 40;
+
+    // Draw afterimage trail during dive-spike or strike
+    for (const ghost of this.trail) {
+      ctx.save();
+      ctx.globalAlpha = ghost.alpha * 0.45;
+      renderer.drawWhite(ctx, HEROES[this.skin].fall, ghost.x - size / 2, ghost.y - size + 2, size, size, ghost.face < 0);
+      ctx.restore();
+    }
+
     if (this.gliding) {
       ctx.fillStyle = '#a6f3be';
       for (let i = 0; i < 3; i++) {
@@ -254,11 +363,18 @@ export class Player implements Body {
         ctx.fillRect(Math.round(this.center - this.face * (14 + drift)), Math.round(this.y + 12 + i * 5), 9 - i * 2, 2);
       }
     }
-    if (this.powered || this.star > 0 || this.arsenal) {
-      ctx.shadowColor = this.star > 0 ? '#fff08e' : this.arsenal ? EMBLEM_META[this.arsenal].color : '#ff9f8a';
-      ctx.shadowBlur = this.star > 0 ? 16 : 9;
+    if (this.powered || this.star > 0 || this.arsenal || this.diving) {
+      ctx.shadowColor = this.star > 0 ? '#fff08e' : this.diving ? '#ff8b94' : this.arsenal ? EMBLEM_META[this.arsenal].color : '#ff9f8a';
+      ctx.shadowBlur = this.star > 0 ? 16 : 10;
     }
-    renderer.draw(ctx, HEROES[this.skin][pose], this.center - size / 2 + (this.face > 0 ? 3 : -3), this.feet - size + 2, size, size, this.face < 0);
+    const squash = this.compression / 0.14;
+    const height = size * this.scaleY * (1 - 0.25 * squash);
+    const width = size * this.scaleX * (1 + 0.18 * squash);
+    if (this.hurtTime > 0.16) {
+      renderer.drawWhite(ctx, HEROES[this.skin][pose], this.center - width / 2 + (this.face > 0 ? 3 : -3), this.feet - height + 2, width, height, this.face < 0);
+    } else {
+      renderer.draw(ctx, HEROES[this.skin][pose], this.center - width / 2 + (this.face > 0 ? 3 : -3), this.feet - height + 2, width, height, this.face < 0);
+    }
     ctx.shadowBlur = 0;
   }
 }

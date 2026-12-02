@@ -8,8 +8,8 @@ import type { Tag } from '../roguelike/Relics';
 export type ArsenalKind = 'S' | 'L' | 'M' | 'F';
 export type EmblemKind = ArsenalKind | 'B' | 'R';
 
-export const ARSENAL_DURATION = 11;
-export const RAPID_DURATION = 10;
+export const ARSENAL_DURATION = 13;
+export const RAPID_DURATION = 11;
 export const EMBLEM_ORDER: readonly EmblemKind[] = ['S', 'L', 'M', 'F', 'B', 'R'];
 
 export const EMBLEM_META: Readonly<Record<EmblemKind, {
@@ -19,12 +19,12 @@ export const EMBLEM_META: Readonly<Record<EmblemKind, {
   core: string;
   dark: string;
 }>> = {
-  S: { name: '散射星弹', callout: 'SPREAD!', color: '#ff6b6b', core: '#ffd6a5', dark: '#7a2841' },
-  L: { name: '贯穿星束', callout: 'LASER!', color: '#56cfe1', core: '#e0fbfc', dark: '#1d4e78' },
-  M: { name: '追踪飞弹', callout: 'MISSILE!', color: '#c77dff', core: '#f5d9ff', dark: '#51287a' },
-  F: { name: '旋风烈焰', callout: 'FLAME!', color: '#ff924c', core: '#fff3b0', dark: '#7f371d' },
-  B: { name: '星辉力场', callout: 'BARRIER!', color: '#72efdd', core: '#e8fffb', dark: '#1e6064' },
-  R: { name: '极速超载', callout: 'RAPID UP!', color: '#ffe66d', core: '#fffbe0', dark: '#7c5318' },
+  S: { name: '分裂弹珠', callout: 'SPLIT BALL!', color: '#ff6b6b', core: '#ffd6a5', dark: '#7a2841' },
+  L: { name: '磁轨电球', callout: 'RAIL BALL!', color: '#56cfe1', core: '#e0fbfc', dark: '#1d4e78' },
+  M: { name: '引力黑洞', callout: 'VORTEX BALL!', color: '#c77dff', core: '#f5d9ff', dark: '#51287a' },
+  F: { name: '爆炎火轮', callout: 'BLAZE BALL!', color: '#ff924c', core: '#fff3b0', dark: '#7f371d' },
+  B: { name: '挡板力场', callout: 'BUMPER!', color: '#72efdd', core: '#e8fffb', dark: '#1e6064' },
+  R: { name: '狂热多球', callout: 'MULTIBALL!', color: '#ffe66d', core: '#fffbe0', dark: '#7c5318' },
 };
 
 const POD_FRAMES = [
@@ -277,7 +277,7 @@ export class WingedEmblem implements Body {
 export function pickEmblem(random: () => number, current?: ArsenalKind, favoredTag?: Tag): EmblemKind {
   const roll = random();
   if (roll < 0.14) return 'B';
-  if (roll < 0.28) return 'R';
+  if (roll < 0.30) return 'R';
   const weapons: ArsenalKind[] = ['S', 'L', 'M', 'F'];
   if (current && random() < 0.22) return current;
   if (favoredTag && random() < 0.45) {

@@ -165,7 +165,7 @@ export function drawHUD(element: HTMLElement, status: Status) {
 
   if (rapidTime > 0) {
     dom.rapid.hidden = false;
-    const text = `R 超载 ${Math.ceil(rapidTime)}s`;
+    const text = `R 多球 ${Math.ceil(rapidTime)}s`;
     if (dom.rapid.textContent !== text) dom.rapid.textContent = text;
   } else {
     dom.rapid.hidden = true;

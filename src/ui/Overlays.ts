@@ -171,7 +171,7 @@ export class Overlays {
     this.show({
       style: 'reward-view', eyebrow: WORLD_NAMES[run.world] + ' / ' + run.character.name,
       title: '选择起步流派',
-      intro: '选定一件初始战技立即解锁主动能力；后续遗物抽取留有流派偏向槽，空投补给也会联动强化。',
+      intro: '踩头把怪物踩成弹球！按 J/X 平踢横扫全屏，按住 ↑+J/X 斜上挑射猎空，空中按 ↓ 发动排球暴扣震飞群敌！',
       choices: STARTER_RELICS.map(relic => this.relic(relic, run, () => choose(relic))),
       actions: [{ title: '返回选角', select: back }],
     });
@@ -321,7 +321,7 @@ export class Overlays {
     if (meta.bestHeat > 0) details.append(this.line('span', 'chosen', '最高通关热度 ' + meta.bestHeat));
     this.show({
       style: 'title-view', title: '跃迁王国\n星辉闯关',
-      intro: '跃过三座失落领地，夺回星辉核心。', details,
+      intro: '万物皆弹球！踩扁强敌、三向击球，轰穿三座星辉弹珠领地。', details,
       actions: [{ title: '开始闯关', select: start }, { title: '星辉天赋', select: talents },
         ...(meta.wins ? [{ title: '星辉热度', select: heat }] : [])],
     });

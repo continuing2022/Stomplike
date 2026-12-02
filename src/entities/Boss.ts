@@ -9,7 +9,7 @@ import type { ProjectileType } from './Projectile';
 
 const groundY = TILE * 13;
 const names = ['巨型蘑菇王·波波', '发条巨龟·铁甲号', '星辉暴君·库洛斯'];
-const hp = [11, 18, 28];
+const hp = [12, 18, 28];
 const heatHp = [2.5, 3.5, 5];
 
 const mushroom = pixels(
@@ -24,7 +24,7 @@ const tyrant = pixels(
 const bodies = [mushroom, tortoise, tyrant];
 const warning = ['跃起重压', '巨壳冲撞', '俯冲逼近'];
 type Mode = 'rest' | 'warning' | 'air' | 'dash' | 'exposed' | 'dead';
-export type BossHitSource = 'stomp' | 'shot' | 'orbit';
+export type BossHitSource = 'stomp' | 'ball' | 'shot' | 'orbit';
 export interface BossEvents {
   emit: (type: ProjectileType, x: number, y: number, vx: number, vy: number, hostile: boolean) => void;
   minion: (x: number, y: number) => void;
@@ -49,9 +49,12 @@ export class Boss implements Body {
   since = 0;
   cooldown = 0;
   stompCooldown = 0;
+  ballCooldown = 0;
   shotCooldown = 0;
   orbitCooldown = 0;
   flash = 0;
+  scaleX = 1;
+  scaleY = 1;
   deadTime = 0;
   private shotWindowHits = 0;
   private cycle = 0;
@@ -70,9 +73,14 @@ export class Boss implements Body {
   get dead() { return this.mode === 'dead'; }
   get vulnerable() { return !this.dead && (this.world !== 1 || this.mode === 'exposed'); }
   get hint() {
-    if (this.mode === 'exposed') return '破绽开启 · 踩踏弱点';
+    if (this.mode === 'exposed') return '破绽开启 · 猛踩或踢球重创！';
     if (this.mode === 'warning') return warning[this.world];
-    return ['踩踏菌冠 · 躲避落砖', '顶开电磁砖 · 也可踩返炮弹', '借云台起跳 · 躲开火雨'][this.world];
+    return ['踩扁随从踢球轰击 · 顶开关落岩', '踩扁炮弹当球踢破铁甲 · 或顶电磁砖', '上挑球狙击高空 · 趁俯冲扣杀弱点'][this.world];
+  }
+
+  deform(sx: number, sy: number) {
+    this.scaleX = sx;
+    this.scaleY = sy;
   }
 
   expose() {
@@ -80,21 +88,26 @@ export class Boss implements Body {
     this.mode = 'exposed';
     this.since = 0;
     this.vx = 0;
+    this.deform(1.25, 0.78);
   }
 
   capDamage(damage: number) {
-    const knee = this.maxHp * (this.world === 0 ? 0.18 : this.world === 1 ? 0.16 : 0.14);
-    const hardCap = this.maxHp * (this.world === 0 ? 0.28 : this.world === 1 ? 0.26 : 0.24);
-    return damage <= knee ? damage : Math.min(hardCap, knee + (damage - knee) * 0.35);
+    const knee = this.maxHp * (this.world === 0 ? 0.2 : this.world === 1 ? 0.18 : 0.16);
+    const hardCap = this.maxHp * (this.world === 0 ? 0.32 : this.world === 1 ? 0.28 : 0.26);
+    return damage <= knee ? damage : Math.min(hardCap, knee + (damage - knee) * 0.4);
   }
 
   hit(damage: number, source: BossHitSource = 'shot') {
     if (!this.vulnerable || this.dead) return 0;
     let effective = 0;
-    if (source === 'stomp') {
+    if (source === 'ball') {
+      if (this.ballCooldown > 0) return 0;
+      effective = this.capDamage(damage);
+      this.ballCooldown = 0.22;
+    } else if (source === 'stomp') {
       if (this.stompCooldown > 0) return 0;
       effective = this.capDamage(damage);
-      this.stompCooldown = 0.3;
+      this.stompCooldown = 0.28;
     } else if (source === 'orbit') {
       if (this.orbitCooldown > 0) return 0;
       effective = this.capDamage(damage);
@@ -110,8 +123,9 @@ export class Boss implements Body {
       } else return 0;
     }
     this.hp = this.hp - effective <= 0.0001 ? 0 : this.hp - effective;
-    this.flash = 0.23;
+    this.flash = 0.22;
     this.cooldown = 0.12;
+    this.deform(1.22, 0.8);
     if (!this.hp) { this.mode = 'dead'; this.vx = 0; this.vy = 0; }
     return effective;
   }
@@ -121,15 +135,19 @@ export class Boss implements Body {
     this.since += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.stompCooldown = Math.max(0, this.stompCooldown - dt);
+    this.ballCooldown = Math.max(0, this.ballCooldown - dt);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
     this.orbitCooldown = Math.max(0, this.orbitCooldown - dt);
     if (this.shotCooldown <= 0) this.shotWindowHits = 0;
     this.flash = Math.max(0, this.flash - dt);
+    const relax = 1 - Math.exp(-dt * 14);
+    this.scaleX += (1 - this.scaleX) * relax;
+    this.scaleY += (1 - this.scaleY) * relax;
     if (this.dead) { this.deadTime += dt; return; }
     if (this.mode === 'exposed') {
       this.vy = Math.min(720, this.vy + 1200 * dt);
       move(this, map, dt);
-      if (this.since > (this.world === 1 ? 4.1 : 1.9)) this.enter('rest');
+      if (this.since > (this.world === 1 ? 4.2 : 2.1)) this.enter('rest');
       return;
     }
     if (this.world === 0) this.valley(dt, map, player, events);
@@ -153,6 +171,7 @@ export class Boss implements Body {
     } else if (this.mode === 'warning' && this.since > 0.56) {
       this.vy = rage ? -630 : -560;
       this.vx = clamp((p.center - this.center) * 0.66, -185, 185);
+      this.deform(0.82, 1.24);
       this.enter('air');
     }
     this.vy = Math.min(730, this.vy + (this.vy < 0 ? 1000 : 1850) * dt);
@@ -160,8 +179,9 @@ export class Boss implements Body {
     if (this.mode === 'air' && result.floor) {
       this.vx = 0;
       this.cycle++;
+      this.deform(1.3, 0.72);
       events.slam(this.center, this.y + this.h, rage ? 10 : 7);
-      if (this.cycle <= 5 || rage) events.minion(clamp(this.center + this.face * 82, 95, WIDTH - 95), this.y - 16);
+      events.minion(clamp(this.center + this.face * 86, 95, WIDTH - 95), this.y - 16);
       const columns = this.cycle % 2 ? [288, 576, 800] : [165, 448, 678];
       for (const x of columns) events.emit('rock', x, 98, 0, 340, true);
       this.enter('rest');
@@ -197,6 +217,7 @@ export class Boss implements Body {
       this.cast += dt;
       if (this.cast >= (rage ? 1.1 : 1.55)) {
         this.cast = 0;
+        if (this.cycle++ % 2 === 0) events.minion(clamp(this.center - this.face * 92, 95, WIDTH - 95), groundY - 40);
         for (const dir of [-1, 0, 1]) {
           const x = clamp(p.center + dir * 88 - 8, 70, WIDTH - 80);
           events.emit('rain', x, 82, dir * 45, 80, true);
@@ -212,7 +233,10 @@ export class Boss implements Body {
       this.y += this.vy * dt;
       if (this.y + this.h > groundY) {
         this.y = groundY - this.h;
-        if (this.vy) events.slam(this.center, groundY, 8);
+        if (this.vy) {
+          this.deform(1.28, 0.74);
+          events.slam(this.center, groundY, 8);
+        }
         this.vy = 0;
         const foot = { x: this.x + this.w * 0.4, y: groundY - 9, w: this.w * 0.2, h: 12 };
         const onGround = map.colliders(foot).length > 0;
@@ -226,7 +250,6 @@ export class Boss implements Body {
     if (this.dead && this.deadTime > 0.88) return;
     ctx.save();
     if (this.dead) ctx.globalAlpha = Math.max(0, 1 - this.deadTime / 0.88);
-    else if (this.flash > 0) ctx.globalAlpha = Math.cos(this.flash * 130) > 0 ? 0.39 : 1;
     if (this.mode === 'warning') {
       ctx.shadowColor = '#ff8e83';
       ctx.shadowBlur = 18;
@@ -239,7 +262,13 @@ export class Boss implements Body {
       renderer.draw(ctx, STAR, this.center - 10, this.y - 19 + Math.sin(this.time * 8) * 4, 20, 20);
     }
     const compress = this.mode === 'dash' && this.world === 1 ? 12 : 0;
-    renderer.draw(ctx, bodies[this.world], this.x - 4, this.y - 9 + compress, this.w + 8, this.h + 11 - compress, this.face < 0 !== (this.mode === 'exposed' && this.world === 1));
+    const drawW = (this.w + 8) * this.scaleX;
+    const drawH = (this.h + 11 - compress) * this.scaleY;
+    const dx = this.center - drawW / 2;
+    const dy = this.y + this.h + 2 - drawH;
+    const flip = this.face < 0 !== (this.mode === 'exposed' && this.world === 1);
+    if (this.flash > 0.13) renderer.drawWhite(ctx, bodies[this.world], dx, dy, drawW, drawH, flip);
+    else renderer.draw(ctx, bodies[this.world], dx, dy, drawW, drawH, flip);
     ctx.restore();
   }
 }

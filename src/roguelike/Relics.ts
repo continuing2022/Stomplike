@@ -4,10 +4,30 @@ import type { Sprite } from '../graphics/PixelRenderer';
 export type Tag = 'stomp' | 'block' | 'projectile' | 'greed';
 export type Rarity = 'common' | 'rare' | 'legendary';
 export const TAGS: Record<Tag, { name: string; color: string; pair: string; set: string }> = {
-  stomp: { name: '踩踏轰击', color: '#f89198', pair: '踩踏伤 +15%、反弹 +15%，连踩递增', set: '踩踏伤 +30%，落地或三连踩释放震荡并刷新跳跃' },
-  block: { name: '砖块爆破', color: '#ffba83', pair: '技伤 +10%，顶砖飞溅四枚碎片', set: '技伤 +22%，碎砖 25% 概率化为金色问号砖' },
-  projectile: { name: '火球龟壳', color: '#82cffa', pair: '弹幕伤 +15%，解锁火球且踢壳提速', set: '弹幕伤 +30%，火球弹射两次且龟壳连撞增伤' },
-  greed: { name: '贪婪金币', color: '#ffdc7e', pair: '拾币范围 +80%，拾币后加速增攻速', set: '拾币有 18% 概率射出高伤追踪金币' },
+  stomp: {
+    name: '重踏扣杀',
+    color: '#f89198',
+    pair: '踩踏弹高 +15%，飞踢扣杀震波扩大并挑飞周围敌人',
+    set: '扣杀弹球触地掀起双倍浮空震波，每三连踩刷新空中跳跃',
+  },
+  block: {
+    name: '弹珠机关',
+    color: '#ffba83',
+    pair: '顶开的问号砖化为星辉挡板，弹球撞击挡板加速并爆币',
+    set: '碎砖 30% 化为星辉挡板，弹球每次撞砖或挡板飞溅四枚碎片',
+  },
+  projectile: {
+    name: '台球连锁',
+    color: '#82cffa',
+    pair: '击球速度 +25%、弹射上限 +4，挥脚范围扩大并踹晕近敌',
+    set: '怪物球连撞伤害递增，且首次撞墙或连撞 2 人分裂黄金子球',
+  },
+  greed: {
+    name: '街机大奖',
+    color: '#ffdc7e',
+    pair: '拾币磁铁扩大，弹球连撞额外吐币并提供加速',
+    set: '触发 JACKPOT：怪物球每达成 3 连撞爆出高伤追踪金币雨',
+  },
 };
 export const RARITY_NAMES = { common: '普通', rare: '稀有', legendary: '传说' };
 export const MAX_RELICS = 8;
@@ -36,33 +56,33 @@ function item(id: Effect, name: string, rarity: Rarity, tags: readonly Tag[], de
 }
 
 export const RELICS: readonly Relic[] = [
-  item('thunder', '雷霆铁靴', 'common', ['stomp'], '踩踏时电击最近的两名敌人。'),
-  item('pound', '陨石重压', 'common', ['stomp'], '空中按 ↓ 下砸，震碎砖块并释放冲击波。'),
-  item('insoles', '弹簧鞋垫', 'common', ['stomp'], '踩踏后 3 秒内移速与跳跃力提高 20%。'),
-  item('siphon', '吸星踩踏', 'rare', ['stomp'], '三连踩补充 1 护盾（不超上限），每关两次。'),
-  item('gravity', '引力靴', 'legendary', ['stomp'], '踩踏把附近 96 像素内的敌人拉近。'),
-  item('blast', '爆破头盔', 'common', ['block'], '能顶碎普通砖块，引爆附近敌人并震碎相邻砖块。'),
-  item('dice', '幸运骰子', 'common', ['block'], '问号砖额外掉金币，或临时加速，或释放火球。'),
-  item('portable', '随身弹簧砖', 'rare', ['block'], '按技能或下砸时召唤一块存在 4 秒的临时砖。'),
-  item('charge', '砖块充能器', 'rare', ['block'], '每亲自顶砖 5 次获得 3 秒星辉霸体。'),
-  item('demolition', '连锁拆迁令', 'legendary', ['block'], '击败敌人有 40% 概率留下炸弹砖，顶撞后爆破。'),
-  item('fire', '火焰花徽章', 'common', ['projectile'], 'J / X 发射弹跳火球，命中附加可成长灼烧。'),
-  item('ice', '冰霜花徽章', 'common', ['projectile'], 'J / X 发射冰球冻结敌人，触碰即可直接踢飞成冰壳。'),
-  item('twin', '双联火筒', 'rare', ['projectile'], '每次发射两枚不同弧度的投射物。'),
-  item('perpetual', '永动刺壳', 'rare', ['projectile'], '每 6 秒在身边生成一枚可踢的追踪龟壳。'),
-  item('billiards', '烈焰台球大师', 'legendary', ['projectile'], '火球点燃龟壳，将其变成可碾碎砖块的烈焰巨轮。'),
-  item('midas', '点金手套', 'common', ['greed'], '败敌掉币 +35%，连续拾币最高获得 1.5 倍收益。'),
-  item('talisman', '黄金护身符', 'rare', ['greed'], '消耗 40 金币抵消受击并散落少量金币，每关两次。'),
-  item('blackmarket', '黑市会员卡', 'common', ['greed'], '商店多一件遗物，每店首次刷新免费。'),
-  item('heavy', '重金砸人', 'rare', ['greed'], '发射或踩踏消耗 4 金币，使本次伤害 +40%。'),
-  item('crown', '迈达斯王冠', 'legendary', ['greed'], '每持有 100 金币伤害 +20%（最高 +80%），旗杆奖励翻倍。'),
-  item('lava', '熔岩践踏', 'legendary', ['stomp', 'projectile'], '踩踏或重砸会向两侧各喷射两枚火球。', ['stomp', 'projectile']),
-  item('alchemist', '点石成金', 'legendary', ['block', 'greed'], '碎砖喷出高价值金币，落地前能砸伤敌人。', ['block', 'greed']),
-  item('wrecking', '拆迁铁球', 'legendary', ['projectile', 'block'], '高速龟壳撞碎砖块并远程顶开问号砖。', ['projectile', 'block']),
-  item('windfall', '天降横财', 'legendary', ['stomp', 'greed'], '每逢偶数空中连踩喷出十枚金币。', ['stomp', 'greed']),
+  item('thunder', '雷霆球杆靴', 'common', ['stomp'], '踩扁成球或扣杀时，向附近两名敌人劈下连锁闪电。'),
+  item('pound', '排球重扣靴', 'common', ['stomp'], '空中飞踢与重砸扣杀范围扩大，落地地裂多延两格并震晕强敌。'),
+  item('insoles', '氮气弹簧垫', 'common', ['stomp'], '踩球或踢球后 3 秒内移速与跳跃提高 20%，疾跑平踢直接破砖。'),
+  item('siphon', '护盾进袋器', 'rare', ['stomp'], '达成三连踩或单球三连撞时补充 1 护盾（每关两次）。'),
+  item('gravity', '黑洞母球', 'legendary', ['stomp'], '踩踏与滚动中的怪物球产生漩涡引力，把沿途敌人吸向球路。'),
+  item('blast', '爆破撞针帽', 'common', ['block'], '顶砖与怪物球撞砖都会引发爆破，连环震碎相邻砖块。'),
+  item('dice', '街机幸运轮', 'common', ['block'], '问号砖与星辉挡板被触发时，额外爆金币、加速或弹出黄金球。'),
+  item('portable', '随身弹珠挡板', 'rare', ['block'], '重砸落地或空中挥脚时，在前方架起存在 6 秒的星辉弹珠挡板。'),
+  item('charge', '挡板过载器', 'rare', ['block'], '顶砖或怪物球撞击挡板累计 5 次，激活 3.5 秒星辉霸体。'),
+  item('demolition', '袋口炸弹砖', 'legendary', ['block'], '被怪物球撞倒的敌人 45% 概率留下高爆炸弹砖，再撞即清屏。'),
+  item('fire', '爆炎母球徽章', 'common', ['projectile'], '踢出的怪物球燃起烈焰，直接撞穿砖墙并灼烧沿途目标。'),
+  item('ice', '极寒冰壶徽章', 'common', ['projectile'], '挥脚踢击额外射出寒霜球，把前方敌人直接冻成滑行冰壶球。'),
+  item('twin', '分裂子母球', 'rare', ['projectile'], '踢出的怪物球首次撞怪或撞墙时，分裂出一颗反向黄金弹珠。'),
+  item('perpetual', '自动发球机', 'rare', ['projectile'], '每 5.5 秒在身边自动弹出一颗待踢的追踪黄金弹珠。'),
+  item('billiards', '九球清台王', 'legendary', ['projectile'], '滚动球撞击静止球会连锁双发，且每次弹墙球速与伤害暴涨。'),
+  item('midas', '点金球杆', 'common', ['greed'], '怪物球击败敌人掉币 +40%，连续拾币最高叠加 1.5 倍收益。'),
+  item('talisman', '投币续命符', 'rare', ['greed'], '受击时消耗 40 金币免伤，并向两侧弹出黄金弹珠反击（每关两次）。'),
+  item('blackmarket', '贵宾游戏币卡', 'common', ['greed'], '商店多一件遗物，每店首次刷新免费。'),
+  item('heavy', '纯金重铅球', 'rare', ['greed'], '踢球或踩踏消耗 4 金币镀金，使该球无视护盾且伤害 +45%。'),
+  item('crown', '街机大亨王冠', 'legendary', ['greed'], '每持有 100 金币全伤害 +20%（最高 +80%），旗杆奖励翻倍。'),
+  item('lava', '陨石火球扣', 'legendary', ['stomp', 'projectile'], '扣杀或重砸向两侧喷射弹跳火球，并点燃附近所有怪物球。', ['stomp', 'projectile']),
+  item('alchemist', '黄金弹珠台', 'legendary', ['block', 'greed'], '碎砖与挡板弹射喷出重金散弹，落地前能把敌人直接砸成球。', ['block', 'greed']),
+  item('wrecking', '拆迁重锤球', 'legendary', ['projectile', 'block'], '所有怪物球无视阻力轰碎砖块、撞爆空投舱并远程撞开问号砖。', ['projectile', 'block']),
+  item('windfall', '连撞大满贯', 'legendary', ['stomp', 'greed'], '偶数空中连踩或怪物球每达成双杀，当场喷出十枚大奖金币。', ['stomp', 'greed']),
 ];
 
-export const STARTER_IDS: readonly Effect[] = ['fire', 'pound', 'ice', 'portable'];
+export const STARTER_IDS: readonly Effect[] = ['fire', 'pound', 'portable', 'twin'];
 export const STARTER_RELICS: readonly Relic[] = STARTER_IDS
   .map(id => RELICS.find(relic => relic.id === id))
   .filter((relic): relic is Relic => Boolean(relic));

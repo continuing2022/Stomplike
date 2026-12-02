@@ -1,10 +1,15 @@
 import { HEIGHT, TILE, WIDTH } from '../engine/GameEngine';
 import { overlaps, type Box, type Collider } from '../engine/Physics';
 import type { PixelRenderer } from '../graphics/PixelRenderer';
-import { BRICK, CLOUD_TILE, GROUND, PIPE, QUESTION, SOIL, SPRING, USED } from '../graphics/SpriteData';
+import { BRICK, CLOUD_TILE, GROUND, PIPE, pixels, QUESTION, SOIL, SPRING, USED } from '../graphics/SpriteData';
 
-export type TileKind = 'ground' | 'brick' | 'question' | 'used' | 'pipe' | 'spring' | 'cloud' | 'switch' | 'bomb';
+export type TileKind = 'ground' | 'brick' | 'question' | 'used' | 'pipe' | 'spring' | 'cloud' | 'switch' | 'bomb' | 'bumper';
 export type Loot = 'coin' | 'crystal' | 'hidden';
+
+const BUMPER_SPRITE = pixels(
+  '..dddddddddddd.. .dwwwwwwwwwwwwd. dwppppppppppppwd dwpwwwwwwwwwwpwd dwpwyyyyyyyywpwd dwpwywwwwwwywpwd dwpwywccccwywpwd dwpwywccccwywpwd dwpwywwwwwwywpwd dwpwyyyyyyyywpwd dwpwwwwwwwwwwpwd dwppppppppppppwd .dwwwwwwwwwwwwd. ..dddddddddddd..',
+  { d: '#281d42', w: '#ffffff', p: '#ff5d8f', y: '#ffe66d', c: '#72efdd' },
+);
 
 export class Tile implements Collider {
   w = TILE;
@@ -24,6 +29,11 @@ export class TileMap {
   private readonly tiles = new Map<number, Tile>();
   private readonly regrow: Array<{ x: number; y: number; timer: number }> = [];
   readonly platforms: Platform[] = [];
+  readonly ledges: Array<Collider & { life: number; color: string }> = [];
+
+  ledge(x: number, y: number, w: number, color: string) {
+    this.ledges.push({ x, y, w, h: 5, oneWay: true, color, life: 2.6 });
+  }
 
   constructor(readonly columns: number) {}
   get width() { return this.columns * TILE; }
@@ -61,7 +71,11 @@ export class TileMap {
   }
 
   colliders(box: Box): Collider[] {
-    return [...this.candidates(box).filter(tile => !(tile.kind === 'question' && tile.loot === 'hidden')), ...this.platforms.filter(platform => overlaps(box, platform))];
+    return [
+      ...this.candidates(box).filter(tile => !(tile.kind === 'question' && tile.loot === 'hidden')),
+      ...this.ledges.filter(ledge => overlaps(box, ledge)),
+      ...this.platforms.filter(platform => overlaps(box, platform)),
+    ];
   }
 
   ground(x: number, y: number, width: number) {
@@ -83,6 +97,9 @@ export class TileMap {
   }
 
   tick(dt: number, time: number) {
+    for (let i = this.ledges.length - 1; i >= 0; i--) {
+      if ((this.ledges[i].life -= dt) <= 0) this.ledges.splice(i, 1);
+    }
     for (const tile of this.tiles.values()) {
       tile.bump = Math.max(0, tile.bump - dt);
       tile.cooldown = Math.max(0, tile.cooldown - dt);
@@ -115,18 +132,44 @@ export class TileMap {
   }
 
   draw(ctx: CanvasRenderingContext2D, renderer: PixelRenderer, camera: number, time: number, world: number) {
+    for (const ledge of this.ledges) {
+      ctx.globalAlpha = Math.min(1, ledge.life * 2);
+      ctx.fillStyle = ledge.color;
+      ctx.fillRect(ledge.x, ledge.y, ledge.w, 4);
+      ctx.fillStyle = '#76546a';
+      ctx.fillRect(ledge.x + 3, ledge.y + 4, ledge.w - 6, 3);
+    }
+    ctx.globalAlpha = 1;
     const visible = { x: camera - TILE, y: -TILE, w: WIDTH + TILE * 2, h: HEIGHT + TILE * 2 };
     for (const tile of this.candidates(visible)) {
       if (tile.kind === 'question' && tile.loot === 'hidden') continue;
       const frame = Math.floor(time * 7) % 4;
       const sprite = {
-        ground: this.get(tile.x / TILE, tile.y / TILE - 1)?.kind === 'ground' ? SOIL[world] : GROUND[world], brick: BRICK[world], used: USED, pipe: PIPE, spring: SPRING, cloud: CLOUD_TILE,
-        question: QUESTION[frame], switch: tile.cooldown > 0 ? USED : QUESTION[frame], bomb: BRICK[0],
+        ground: this.get(tile.x / TILE, tile.y / TILE - 1)?.kind === 'ground' ? SOIL[world] : GROUND[world],
+        brick: BRICK[world],
+        used: USED,
+        pipe: PIPE,
+        spring: SPRING,
+        cloud: CLOUD_TILE,
+        question: QUESTION[frame],
+        switch: tile.cooldown > 0 ? USED : QUESTION[frame],
+        bomb: BRICK[0],
+        bumper: BUMPER_SPRITE,
       }[tile.kind];
-      const bump = tile.bump ? Math.sin(tile.bump / 0.2 * Math.PI) * 9 : 0;
+      const bump = tile.bump ? Math.sin((tile.bump / 0.22) * Math.PI) * 8 : 0;
       const shake = tile.collapse < Infinity ? Math.sin(time * 75) * 2 : 0;
       if (tile.collapse < 0.25) ctx.globalAlpha = 0.5;
-      renderer.draw(ctx, sprite, tile.x + shake, tile.y - bump, TILE, TILE);
+      if (tile.kind === 'bumper') {
+        ctx.save();
+        ctx.shadowColor = tile.bump > 0 ? '#ffe66d' : '#ff5d8f';
+        ctx.shadowBlur = tile.bump > 0 ? 16 : 8;
+        const scale = tile.bump > 0 ? 1 + Math.sin((tile.bump / 0.22) * Math.PI) * 0.2 : 1;
+        const size = TILE * scale;
+        renderer.draw(ctx, sprite, tile.x + (TILE - size) / 2, tile.y + (TILE - size) / 2, size, size);
+        ctx.restore();
+      } else {
+        renderer.draw(ctx, sprite, tile.x + shake, tile.y - bump, TILE, TILE);
+      }
       if (tile.kind === 'switch' || tile.kind === 'bomb') {
         if (tile.kind === 'switch' && tile.cooldown > 0) ctx.globalAlpha = 0.4;
         ctx.fillStyle = tile.kind === 'switch' ? '#57e8ee' : '#ffad89';

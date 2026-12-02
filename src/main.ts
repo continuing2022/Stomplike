@@ -109,8 +109,8 @@ class Game {
   }
 
   private installTouch() {
-    const keys = [['◀', 'ArrowLeft', '向左'], ['▶', 'ArrowRight', '向右'], ['▼', 'ArrowDown', '下蹲或下砸'],
-      ['疾跑', 'ShiftLeft', '疾跑'], ['跳', 'Space', '跳跃'], ['技能', 'KeyJ', '技能']];
+    const keys = [['◀', 'ArrowLeft', '向左'], ['▶', 'ArrowRight', '向右'], ['▼', 'ArrowDown', '下蹲或空中暴扣'],
+      ['疾跑', 'ShiftLeft', '疾跑猛踢'], ['跳', 'Space', '跳跃'], ['击球', 'KeyJ', '击球或挑射']];
     for (const [label, code, description] of keys) {
       const button = document.createElement('button');
       button.type = 'button';

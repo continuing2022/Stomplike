@@ -24,13 +24,13 @@ export const MODIFIERS: Record<Modifier, string> = {
 };
 
 export const TRIAL_META: Readonly<Record<TrialKind, TrialMeta>> = {
-  crests: { label: '秘道星徽', routeDesc: '收集 3 枚高空星徽', target: 3, elite: false },
-  combo3: { label: '腾空三连踩', routeDesc: '达成空中 3 连踩', target: 3, elite: false },
-  shell3: { label: '飞壳破敌', routeDesc: '踢壳击破 3 个目标', target: 3, elite: false },
-  aerial: { label: '猎空试炼', routeDesc: '击败 3 名飞兵或法师', target: 3, elite: true },
-  shell4: { label: '护壳破阵', routeDesc: '用龟壳撞倒 4 名敌人', target: 4, elite: true },
-  slayer8: { label: '清剿试炼', routeDesc: '正面击败 8 名强敌', target: 8, elite: true },
-  combo4: { label: '极意连踏', routeDesc: '完成 2 次三连踩', target: 2, elite: true },
+  crests: { label: '高空星徽', routeDesc: '收集或用上挑球打落 3 枚高空星徽', target: 3, elite: false },
+  combo3: { label: '腾空三连踏', routeDesc: '达成空中 3 连踩或扣杀', target: 3, elite: false },
+  shell3: { label: '一杆三响', routeDesc: '用怪物球撞飞 3 个目标', target: 3, elite: false },
+  aerial: { label: '挑球猎空', routeDesc: '击败 3 名飞兵或法师', target: 3, elite: true },
+  shell4: { label: '清台大师', routeDesc: '用怪物球撞倒 4 名敌人', target: 4, elite: true },
+  slayer8: { label: '暴力清场', routeDesc: '击败 8 名敌人', target: 8, elite: true },
+  combo4: { label: '极意扣杀', routeDesc: '完成 2 次三连踩/扣杀', target: 2, elite: true },
 };
 
 export const NORMAL_TRIALS: readonly TrialKind[] = ['crests', 'combo3', 'shell3'];
@@ -66,8 +66,8 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
   const count = 6 + Math.floor(random() * 3);
   const signatures = CHUNKS.filter(c => c.world === world);
   const sigOrder = random() < 0.5 ? signatures : [...signatures].reverse();
-  const sigPosA = Math.floor(random() * 2); // 0 or 1
-  const sigPosB = 2 + Math.floor(random() * 2); // 2 or 3
+  const sigPosA = Math.floor(random() * 2);
+  const sigPosB = 2 + Math.floor(random() * 2);
   const unused = CHUNKS.filter(c => c.world === undefined);
 
   const chunks: Chunk[] = [];
@@ -101,9 +101,10 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
     enemies.push({ kind, x: x * TILE + 3, y: y * TILE - 1, direction });
 
   map.ground(0, 13, START);
-  [6, 7, 8, 9, 10].forEach(x => map.set(x, 10, x % 2 ? 'question' : 'brick', x === 9 ? 'crystal' : 'coin'));
+  [6, 7, 8, 9, 10].forEach(x => map.set(x, 10, x === 8 ? 'bumper' : x % 2 ? 'question' : 'brick', x === 9 ? 'crystal' : 'coin'));
   [4, 5, 11].forEach(x => coins.push({ x: x * TILE + 7, y: 389 }));
-  spawn('walker', 13, 12);
+  spawn('walker', 12, 12);
+  spawn('walker', 14, 12);
 
   let crystalsPlaced = 1;
   let start = START;
@@ -122,7 +123,7 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
       switch (cell) {
         case '#': map.set(x, y, 'ground'); break;
         case 'b':
-          map.set(x, y, random() < 0.24 ? 'question' : 'brick', random() < 0.1 && allowCrystal() ? 'crystal' : 'coin');
+          map.set(x, y, y <= 10 && random() < 0.14 ? 'bumper' : random() < 0.24 ? 'question' : 'brick', random() < 0.1 && allowCrystal() ? 'crystal' : 'coin');
           break;
         case '?': map.set(x, y, 'question', random() < 0.14 && allowCrystal() ? 'crystal' : 'coin'); break;
         case 'R': map.set(x, y, 'question', allowCrystal() ? 'crystal' : 'coin'); break;
@@ -135,7 +136,7 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
         case 'k': spawn('koopa', x, y, random() < 0.5 ? -1 : 1); break;
         case 'w': spawn('wing', x, y, -1); break;
         case 'p': if (chunk.layout[y + 1]?.[col] === 't') spawn('plant', x + 0.5, y); break;
-        case 'm': spawn(random() < 0.08 * depth ? 'koopa' : 'walker', x, y, random() < 0.5 ? -1 : 1); break;
+        case 'm': spawn(random() < 0.12 * depth ? 'koopa' : 'walker', x, y, random() < 0.5 ? -1 : 1); break;
         case 'f':
           spawn(world === 0 ? 'walker' : world === 1 ? random() < 0.48 ? 'wing' : 'miner' : random() < 0.5 ? 'mage' : 'guard', x, y);
           break;
@@ -195,7 +196,6 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
     !map.get(col, row) &&
     !enemies.some(e => Math.abs(e.x - (col * TILE + 3)) < TILE * 0.92 && Math.abs(e.y - (row * TILE - 1)) < TILE * 1.2);
 
-  // Elite hazard reinforcements so risk matches reward
   if (modifier === 'low-gravity') {
     for (const span of chunkSpans.filter((_, idx) => idx % 2 === 0)) {
       const col = span.start + Math.floor(span.width * 0.55);
@@ -212,7 +212,6 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
     }
   }
 
-  // Ensure trial targets are always achievable in this generated level
   if (activeTrial === 'aerial') {
     let airCount = enemies.filter(e => e.kind === 'wing' || e.kind === 'mage').length;
     for (const span of chunkSpans) {
@@ -227,21 +226,10 @@ export function generateLevel(seed: number, world: World, depth: number, modifie
       }
     }
   } else if (activeTrial === 'shell3' || activeTrial === 'shell4') {
-    let koopas = enemies.filter(e => e.kind === 'koopa').length;
-    for (const span of chunkSpans) {
-      if (koopas >= 4) break;
-      for (const off of [3, 5, 7, 11]) {
-        if (off < span.width && canGround(span.start + off, 12)) {
-          spawn('koopa', span.start + off, 12, 1);
-          koopas++;
-          break;
-        }
-      }
-    }
     let targets = enemies.filter(e => e.kind !== 'plant').length;
     for (const span of chunkSpans) {
-      if (targets >= 9) break;
-      for (const off of [12, 15, 17, 9]) {
+      if (targets >= 11) break;
+      for (const off of [4, 8, 12, 15, 17]) {
         if (off < span.width && canGround(span.start + off, 12)) {
           spawn('walker', span.start + off, 12, -1);
           targets++;
@@ -290,16 +278,16 @@ export function generateArena(seed: number, world: World): Level {
   map.ground(0, 13, 30);
   const coins: CoinSpawn[] = [];
   if (world === 0) {
-    for (const x of [6, 7, 13, 14, 21, 22]) map.set(x, 10, x % 3 === 0 ? 'question' : 'brick');
+    for (const x of [6, 7, 13, 14, 21, 22]) map.set(x, 10, x === 13 ? 'bumper' : x % 3 === 0 ? 'question' : 'brick');
     for (const x of [9, 18, 25]) map.set(x, 7, 'switch');
   } else if (world === 1) {
     for (const x of [6, 14, 22]) map.set(x, 10, 'switch');
-    for (const x of [4, 25]) map.set(x, 7, 'brick');
+    for (const x of [4, 25]) map.set(x, 7, 'bumper');
     for (const x of [3, 26]) map.set(x, 12, 'spring');
     map.platform(11, 8, 'x', 75);
   } else {
     [7, 8, 14, 15, 21, 22].forEach(x => map.set(x, 10, 'cloud'));
-    for (const x of [4, 25]) map.set(x, 8, 'brick');
+    for (const x of [4, 25]) map.set(x, 8, 'bumper');
     map.platform(11, 8, 'y', 24);
     map.platform(19, 7, 'x', 50);
   }
